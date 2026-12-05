@@ -183,6 +183,11 @@ doc_events = {
 		# before_validate also runs on import paths that set ignore_validate.
 		"before_validate": "baseapp.utils.sync_attribute_value_and_abbr",
 	},
+	"Product Bundle": {
+		# Item.is_product_bundle is derived: enabled bundle -> 1, disabled/deleted -> 0
+		"on_update": "baseapp.utils.sync_product_bundle_item_flag",
+		"on_trash": "baseapp.utils.sync_product_bundle_item_flag",
+	},
 }
 
 # Scheduled Tasks

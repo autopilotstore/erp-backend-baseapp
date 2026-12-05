@@ -905,10 +905,10 @@ PRODUCT_BUNDLE_ITEM_FLAG = "is_product_bundle"
 def ensure_product_bundle_custom_fields():
     """Add the is_product_bundle flag to Item (idempotent).
 
-    A plain manual marker, same as is_dynamic_product_bundle and is_manufactured_item:
-    the user / frontend decides whether an Item is a static bundle. baseapp no longer
-    derives it from the Product Bundle master, so creating, editing, disabling or
-    deleting a Product Bundle leaves this flag untouched.
+    The flag is derived from the Product Bundle master through
+    sync_product_bundle_item_flag(): an enabled bundle sets it to 1, while a
+    disabled or deleted bundle sets it to 0. Frontend may still send the value,
+    but the next Product Bundle save/delete reconciles it.
 
     `read_only` / `no_copy` are passed explicitly as 0 (not simply omitted) because
     create_custom_fields only writes the keys it is given — dropping a key would leave
@@ -927,8 +927,9 @@ def ensure_product_bundle_custom_fields():
                     "insert_after": "is_dynamic_product_bundle",
                     "in_standard_filter": 1,
                     "description": (
-                        "Paket statis (doctype Product Bundle): 1 = Item ini paket statis. "
-                        "Diisi manual - tidak terikat status aktif/non-aktif Product Bundle."
+                        "Paket statis (doctype Product Bundle): 1 = Item ini punya Product Bundle "
+                        "aktif. Disinkronkan otomatis dari Product Bundle; nilai manual akan "
+                        "ditimpa saat bundle disimpan/dinonaktifkan/dihapus."
                     ),
                 }
             ]
@@ -1070,3 +1071,30 @@ def sync_item_rate_from_standard_price(doc, method=None):
     rate = flt(doc.price_list_rate)
     if flt(item.get(item_field)) != rate:
         frappe.db.set_value("Item", doc.item_code, item_field, rate, update_modified=False)
+
+
+def _set_product_bundle_flag(item_code, value):
+    """Write Item.is_product_bundle without touching Item.modified or its hooks."""
+    if not item_code:
+        return
+    current = frappe.db.get_value("Item", item_code, PRODUCT_BUNDLE_ITEM_FLAG)
+    if current != value:
+        frappe.db.set_value(
+            "Item", item_code, PRODUCT_BUNDLE_ITEM_FLAG, value, update_modified=False
+        )
+
+
+def sync_product_bundle_item_flag(doc, method=None):
+    """Mirror a Product Bundle's enabled/disabled state onto its Item.
+
+    Registered on Product Bundle `on_update` and `on_trash`. An enabled bundle
+    sets is_product_bundle=1; a disabled or deleted bundle sets it to 0. If the
+    bundle's item code is changed, the previous Item's flag is cleared too.
+    """
+    if method != "on_trash":
+        previous = doc.get_doc_before_save()
+        if previous and previous.new_item_code != doc.new_item_code:
+            _set_product_bundle_flag(previous.new_item_code, 0)
+
+    flag = 0 if (method == "on_trash" or doc.disabled) else 1
+    _set_product_bundle_flag(doc.new_item_code, flag)

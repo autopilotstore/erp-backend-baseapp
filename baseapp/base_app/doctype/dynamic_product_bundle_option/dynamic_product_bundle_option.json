@@ -12,7 +12,8 @@
   "seq",
   "min_qty",
   "max_qty",
-  "filter_type"
+  "filter_type",
+  "disabled"
  ],
  "fields": [
   {
@@ -63,10 +64,19 @@
    "label": "Tipe Filter",
    "options": "Item\nItem Group",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "1 = pilihan non-aktif: tidak boleh dipilih kasir dan disaring dari daftar aktif.",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Disabled",
+   "no_copy": 1
   }
  ],
  "links": [],
- "modified": "2026-09-21 09:00:00.000000",
+ "modified": "2026-12-09 05:00:00.000000",
  "modified_by": "Administrator",
  "module": "Base App",
  "name": "Dynamic Product Bundle Option",

@@ -167,6 +167,8 @@ doc_events = {
 		"validate": [
 			"baseapp.utils.normalize_item_hashtags",
 			"baseapp.utils.prevent_duplicate_item_name",
+			# a dynamic product bundle must declare its pricing mode
+			"baseapp.dpb.validate_dynamic_bundle_pricing_mode",
 		],
 		# renaming a template renames its variants too (ERPNext keeps the stale name)
 		"on_update": "baseapp.utils.sync_variant_item_names",
@@ -187,6 +189,14 @@ doc_events = {
 		# Item.is_product_bundle is derived: enabled bundle -> 1, disabled/deleted -> 0
 		"on_update": "baseapp.utils.sync_product_bundle_item_flag",
 		"on_trash": "baseapp.utils.sync_product_bundle_item_flag",
+	},
+	# DPB transaction: validate cashier selections and price Component Priced rows
+	# on every save (drafts included), like Product Bundle rebuilds its packing list.
+	"Sales Invoice": {
+		"validate": "baseapp.dpb.validate_dynamic_bundle_lines",
+	},
+	"POS Invoice": {
+		"validate": "baseapp.dpb.validate_dynamic_bundle_lines",
 	},
 }
 
@@ -228,6 +238,10 @@ extend_doctype_class = {
 	# cascade is neutralised here. See overrides/item_attribute.py for the details
 	# and the ERPNext upgrade caveat.
 	"Item Attribute": ["baseapp.overrides.item_attribute.CustomItemAttribute"],
+        # Dynamic Product Bundle rows stock their components through packed_items;
+        # ERPNext only does that for rows with a Product Bundle record.
+        "Sales Invoice": ["baseapp.overrides.sales_invoice.CustomSalesInvoice"],
+        "POS Invoice": ["baseapp.overrides.pos_invoice.CustomPOSInvoice"],
 }
 
 # Overriding Methods

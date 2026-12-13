@@ -1,0 +1,82 @@
+{
+ "actions": [],
+ "creation": "2026-12-13 09:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item_code",
+  "qty",
+  "uom",
+  "bundle_option",
+  "rate",
+  "amount",
+  "is_fixed"
+ ],
+ "fields": [
+  {
+   "description": "Komponen terpilih pada baris paket dinamis.",
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "description": "Jumlah per 1 unit paket. Stok komponen = qty x qty baris paket (dihitung backend).",
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty"
+  },
+  {
+   "description": "Kosong = stock_uom item.",
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "UOM",
+   "options": "UOM"
+  },
+  {
+   "description": "Kosong = komponen tetap (is_fixed = 1).",
+   "fieldname": "bundle_option",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Pilihan Isian",
+   "options": "Dynamic Product Bundle Option"
+  },
+  {
+   "description": "Diisi backend: 0 untuk Fixed Package; harga komponen untuk Component Priced.",
+   "fieldname": "rate",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "description": "qty x rate (dihitung backend).",
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "1 = komponen tetap (tidak boleh diubah kasir). Diisi backend.",
+   "fieldname": "is_fixed",
+   "fieldtype": "Check",
+   "label": "Fixed Component",
+   "no_copy": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-13 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Base App",
+ "name": "Dynamic Bundle Selection",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

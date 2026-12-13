@@ -32,6 +32,9 @@ def enforce_baseapp_settings():
     # Item: is_dynamic_product_bundle flag
     ensure_dynamic_product_bundle_custom_fields()
 
+    # Dynamic Product Bundle transaction: pricing mode + cashier selections
+    ensure_dynamic_bundle_transaction_custom_fields()
+
     # Item: is_product_bundle flag (manual, like the other product-type flags)
     ensure_product_bundle_custom_fields()
 
@@ -127,6 +130,56 @@ def ensure_dynamic_product_bundle_custom_fields():
                     ),
                 }
             ]
+        }
+    )
+
+
+def ensure_dynamic_bundle_transaction_custom_fields():
+    """Custom fields for the DPB transaction (idempotent).
+
+    - Item.bundle_pricing_mode: how the bundle row is priced.
+    - Sales Invoice Item.bundle_selections / POS Invoice Item.bundle_selections:
+      the cashier's component choices (child doctype Dynamic Bundle Selection).
+
+    Run after the Dynamic Bundle Selection doctype exists (doctypes sync before
+    after_install/after_migrate). Both sales item tables get the field because
+    POS Invoice uses its own child doctype, not Sales Invoice Item.
+    """
+    selection_field = {
+        "fieldname": "bundle_selections",
+        "label": "Bundle Selections",
+        "fieldtype": "Table",
+        "options": "Dynamic Bundle Selection",
+        "no_copy": 1,
+        "description": (
+            "Komponen paket dinamis yang dipilih kasir (qty per 1 unit paket). "
+            "Diisi frontend; backend memvalidasi dan menghitung harga."
+        ),
+    }
+
+    create_custom_fields(
+        {
+            "Item": [
+                {
+                    "fieldname": "bundle_pricing_mode",
+                    "label": "Bundle Pricing Mode",
+                    "fieldtype": "Select",
+                    "options": "Fixed Package\nComponent Priced",
+                    "default": "Fixed Package",
+                    "insert_after": "is_dynamic_product_bundle",
+                    "in_standard_filter": 1,
+                    "description": (
+                        "Wajib untuk paket dinamis. Fixed Package = harga baris paket dari Price List; "
+                        "Component Priced = harga dihitung backend dari harga komponen."
+                    ),
+                }
+            ],
+            "Sales Invoice Item": [
+                {**selection_field, "insert_after": "item_code"}
+            ],
+            "POS Invoice Item": [
+                {**selection_field, "insert_after": "item_code"}
+            ],
         }
     )
 

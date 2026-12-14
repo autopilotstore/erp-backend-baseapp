@@ -41,6 +41,9 @@ def enforce_baseapp_settings():
     # Item: is_manufactured_item flag (manual marker, not derived from BOM)
     ensure_manufactured_item_custom_fields()
 
+    # Item: is_favorite flag (favorite star, one value for all users)
+    ensure_item_favorite_custom_fields()
+
     # Item: sales quantity limits and multiples
     ensure_item_sales_quantity_custom_fields()
 
@@ -1012,6 +1015,36 @@ def ensure_manufactured_item_custom_fields():
                     "description": (
                         "1 = Item adalah produk manufaktur (diproduksi sendiri). "
                         "Diisi manual - tidak diturunkan dari BOM."
+                    ),
+                }
+            ]
+        }
+    )
+
+
+def ensure_item_favorite_custom_fields():
+    """Add the is_favorite flag to Item (idempotent).
+
+    A **global** flag: one column per Item, shared by every user (not per user and
+    not per device). Written only through baseapp.api.set_item_favorite(), so the
+    product document is not saved and its `modified` timestamp is left alone.
+
+    `in_standard_filter` makes it available in the Desk filter bar; `get_list`
+    filters it like any other Item field.
+    """
+    create_custom_fields(
+        {
+            "Item": [
+                {
+                    "fieldname": "is_favorite",
+                    "label": "Is Favorite",
+                    "fieldtype": "Check",
+                    "default": "0",
+                    "insert_after": "disabled",
+                    "in_standard_filter": 1,
+                    "description": (
+                        "Produk favorit (bintang): 1 = tampil di akses cepat POS / daftar Produk. "
+                        "Satu nilai untuk semua user. Diubah lewat baseapp.api.set_item_favorite."
                     ),
                 }
             ]

@@ -50,6 +50,9 @@ def enforce_baseapp_settings():
     # Item: hashtags (child table, one row per hashtag)
     ensure_item_hashtag_custom_fields()
 
+    # Address: map pin (latitude, longitude, place_id, pin_note)
+    ensure_address_location_custom_fields()
+
     # Gender master: keep only Male / Female / Prefer not to say
     sync_genders()
 
@@ -86,6 +89,85 @@ def ensure_country_custom_fields():
             ]
         }
     )
+
+
+def ensure_address_location_custom_fields():
+    """Add the map pin fields to Address (idempotent).
+
+    Field names carry no `custom_` prefix so callers read them like native fields.
+    `latitude`/`longitude` are decimal degrees (7 decimal places); `place_id` keeps
+    the map provider's place string (e.g. Google Place ID) when the pin is picked
+    from autocomplete; `pin_note` is the courier landmark note. Both coordinates
+    must be filled together — enforced by validate_address_location().
+    """
+    create_custom_fields(
+        {
+            "Address": [
+                {
+                    "fieldname": "latitude",
+                    "label": "Latitude",
+                    "fieldtype": "Float",
+                    "precision": "7",
+                    "insert_after": "pincode",
+                    "description": (
+                        "Titik peta - lintang (derajat desimal, -90 s.d. 90). "
+                        "Isi berpasangan dengan longitude."
+                    ),
+                },
+                {
+                    "fieldname": "longitude",
+                    "label": "Longitude",
+                    "fieldtype": "Float",
+                    "precision": "7",
+                    "insert_after": "latitude",
+                    "description": (
+                        "Titik peta - bujur (derajat desimal, -180 s.d. 180). "
+                        "Isi berpasangan dengan latitude."
+                    ),
+                },
+                {
+                    "fieldname": "place_id",
+                    "label": "Place ID",
+                    "fieldtype": "Data",
+                    "insert_after": "longitude",
+                    "description": "Place ID Google Maps (opsional) dari pemilihan titik di peta.",
+                },
+                {
+                    "fieldname": "pin_note",
+                    "label": "Pin Note",
+                    "fieldtype": "Data",
+                    "insert_after": "place_id",
+                    "description": "Patokan untuk kurir, mis. 'Pagar hijau sebelah warung'.",
+                },
+            ]
+        }
+    )
+
+
+def validate_address_location(doc, method=None):
+    """Latitude/longitude on Address: both or neither, and within range.
+
+    A Float column is NOT NULL with default 0 in the database, so an empty pin is
+    read back as 0.0 / 0.0. Zero is therefore treated as "not set" here; a half
+    pair (only one of the two non-zero) is rejected.
+    """
+    latitude = doc.get("latitude")
+    longitude = doc.get("longitude")
+
+    lat_set = latitude not in (None, "") and flt(latitude) != 0
+    lng_set = longitude not in (None, "") and flt(longitude) != 0
+
+    if not lat_set and not lng_set:
+        return
+
+    if lat_set != lng_set:
+        frappe.throw("Latitude dan Longitude harus diisi berdua atau dikosongkan berdua.")
+
+    if not -90 <= flt(latitude) <= 90:
+        frappe.throw("Latitude harus di antara -90 dan 90 derajat.")
+
+    if not -180 <= flt(longitude) <= 180:
+        frappe.throw("Longitude harus di antara -180 dan 180 derajat.")
 
 
 def ensure_sales_taxes_custom_fields():

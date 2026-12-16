@@ -156,6 +156,10 @@ doc_events = {
 	"Contact": {
 		"validate": "baseapp.utils.set_contact_status_open",
 	},
+	"Address": {
+		# map pin: latitude/longitude must be a pair and within range
+		"validate": "baseapp.utils.validate_address_location",
+	},
 	"Item": {
 		# variants get a plain series code instead of "{template}-{abbr}"; must run
 		# before set_new_name() picks the name, hence before_insert

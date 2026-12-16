@@ -10,5 +10,16 @@ tests membership of that set — so a re-exported name is recognised just fine.
 
 from baseapp.api.item_favorite import set_item_favorite
 from baseapp.api.item_name import check_item_name
+from baseapp.api.user_access import (
+    get_user_access,
+    get_warehouse_access,
+    set_user_access,
+)
 
-__all__ = ["check_item_name", "set_item_favorite"]
+__all__ = [
+    "check_item_name",
+    "set_item_favorite",
+    "get_user_access",
+    "get_warehouse_access",
+    "set_user_access",
+]

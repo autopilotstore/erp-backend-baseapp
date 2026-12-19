@@ -53,6 +53,9 @@ def enforce_baseapp_settings():
     # Address: map pin (latitude, longitude, place_id, pin_note)
     ensure_address_location_custom_fields()
 
+    # Contact Phone: free-form label per phone row (Personal/Kantor/WhatsApp/dst.)
+    ensure_contact_phone_label_custom_fields()
+
     # Gender master: keep only Male / Female / Prefer not to say
     sync_genders()
 
@@ -86,6 +89,31 @@ def ensure_country_custom_fields():
             "Country": [
                 {"fieldname": "phone_code", "label": "Phone Code", "fieldtype": "Data"},
                 {"fieldname": "flag_emoji", "label": "Flag Emoji", "fieldtype": "Data"},
+            ]
+        }
+    )
+
+
+def ensure_contact_phone_label_custom_fields():
+    """Add the free-form label field to Contact Phone (idempotent).
+
+    Contact Phone already supports multiple numbers and primary flags
+    (is_primary_phone, is_primary_mobile_no); this adds an optional label such as
+    Personal, Finance, Kantor, or WhatsApp. Existing rows stay empty until filled.
+    """
+    create_custom_fields(
+        {
+            "Contact Phone": [
+                {
+                    "fieldname": "label",
+                    "label": "Label",
+                    "fieldtype": "Data",
+                    "insert_after": "phone",
+                    "in_list_view": 1,
+                    "description": (
+                        "Label telepon (bebas), mis. Personal, Finance, Kantor, WhatsApp."
+                    ),
+                }
             ]
         }
     )

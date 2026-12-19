@@ -62,6 +62,9 @@ def enforce_baseapp_settings():
     # Customer: optional identity fields (NIK, date of birth)
     ensure_customer_identity_custom_fields()
 
+    # Customer & Supplier: narrow the "Badan Usaha" options (drop Partnership)
+    ensure_party_type_options()
+
     # Role "All": hide from role lists (safe — "All" is added to perms programmatically)
     disable_all_role()
 
@@ -1331,3 +1334,22 @@ def ensure_customer_identity_custom_fields():
             ]
         }
     )
+
+
+PARTY_TYPE_OPTIONS = {
+    ("Customer", "customer_type"): "Individual\nCompany",
+    ("Supplier", "supplier_type"): "Company\nIndividual",
+}
+
+
+def ensure_party_type_options():
+    """Narrow the "Badan Usaha" (party type) options on Customer and Supplier.
+
+    ERPNext ships Company / Individual / Partnership on both Select fields. The
+    app only offers Perorangan (Individual) and Perusahaan (Company), so Partnership
+    is dropped through a Property Setter. The doctype defaults are left alone:
+    Customer stays Company at doctype level (the app fills Individual when the
+    caller leaves it empty) and Supplier defaults to Company.
+    """
+    for (doctype, fieldname), options in PARTY_TYPE_OPTIONS.items():
+        make_property_setter(doctype, fieldname, "options", options, "Text")

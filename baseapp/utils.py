@@ -59,6 +59,9 @@ def enforce_baseapp_settings():
     # Gender master: keep only Male / Female / Prefer not to say
     sync_genders()
 
+    # Customer: optional identity fields (NIK, date of birth)
+    ensure_customer_identity_custom_fields()
+
     # Role "All": hide from role lists (safe — "All" is added to perms programmatically)
     disable_all_role()
 
@@ -1294,3 +1297,37 @@ def sync_product_bundle_item_flag(doc, method=None):
 
     flag = 0 if (method == "on_trash" or doc.disabled) else 1
     _set_product_bundle_flag(doc.new_item_code, flag)
+
+
+def ensure_customer_identity_custom_fields():
+    """Add optional identity fields to Customer (idempotent).
+
+    Field names carry no `custom_` prefix so callers read them like native fields.
+    Both fields are optional (`reqd` is not set): `nik` is the Indonesian identity
+    number (only relevant when the business country is Indonesia) and
+    `date_of_birth` is the customer's birth date. There is no server-side
+    validation; visibility per country/business type is decided by the app
+    (Segment Profile -> Negara, D-028).
+    """
+    create_custom_fields(
+        {
+            "Customer": [
+                {
+                    "fieldname": "nik",
+                    "label": "NIK",
+                    "fieldtype": "Data",
+                    "insert_after": "tax_id",
+                    "description": (
+                        "Nomor Induk Kependudukan (opsional, hanya relevan untuk Indonesia)."
+                    ),
+                },
+                {
+                    "fieldname": "date_of_birth",
+                    "label": "Date of Birth",
+                    "fieldtype": "Date",
+                    "insert_after": "gender",
+                    "description": "Tanggal lahir pelanggan (opsional).",
+                },
+            ]
+        }
+    )

@@ -71,6 +71,9 @@ def enforce_baseapp_settings():
     # Lead: Badan Usaha (Individual/Company), copied to Customer.customer_type
     ensure_lead_customer_type_custom_fields()
 
+    # Lead: Kategori (Link Customer Group, default Non Category), copied to Customer
+    ensure_lead_customer_group_custom_fields()
+
     # Customer & Supplier: narrow the "Badan Usaha" options (drop Partnership)
     ensure_party_type_options()
 
@@ -645,6 +648,8 @@ def sync_payment_gateway_account():
 
 ITEM_GROUP_ROOT = "All Item Groups"
 DEFAULT_ITEM_GROUP = "Non Category"
+CUSTOMER_GROUP_ROOT = "All Customer Groups"
+DEFAULT_CUSTOMER_GROUP = "Non Category"
 
 
 def collapse_item_groups():
@@ -718,6 +723,87 @@ def _item_group_columns():
             and column_name in ('item_group', 'other_item_group')""",
         ("tab%",),
         as_dict=True,
+    )
+
+
+def collapse_customer_groups():
+    """Collapse the Customer Group master to root + "Non Category" leaf.
+
+    Destructive and meant to run once: ERPNext Setup Wizard seeds Commercial /
+    Individual / Non Profit / Government (and demo data may add more). All stored
+    customer_group pointers (Customer, transactions, Lead.customer_group, child
+    tables) move to "Non Category", Selling Settings default points to it, and
+    every other group is deleted. Same pattern as collapse_item_groups().
+
+    Deliberately NOT in enforce_baseapp_settings(): later groups created by the
+    tenant (e.g. VIP) must survive `bench migrate`. Registered in
+    hooks.after_install + baseapp.patches.collapse_customer_groups.
+    """
+    if not frappe.db.exists("DocType", "Customer Group"):
+        return
+
+    # make sure Lead columns exist before repointing them
+    ensure_lead_customer_type_custom_fields()
+    ensure_lead_customer_group_custom_fields()
+
+    roots = frappe.get_all(
+        "Customer Group",
+        filters={"is_group": 1, "parent_customer_group": ("is", "not set")},
+        pluck="name",
+        limit=1,
+    )
+    root = roots[0] if roots else CUSTOMER_GROUP_ROOT
+    if not frappe.db.exists("Customer Group", root):
+        frappe.get_doc(
+            {"doctype": "Customer Group", "customer_group_name": root, "is_group": 1}
+        ).insert(ignore_permissions=True)
+
+    if not frappe.db.exists("Customer Group", DEFAULT_CUSTOMER_GROUP):
+        frappe.get_doc(
+            {
+                "doctype": "Customer Group",
+                "customer_group_name": DEFAULT_CUSTOMER_GROUP,
+                "parent_customer_group": root,
+                "is_group": 0,
+            }
+        ).insert(ignore_permissions=True)
+
+    for row in _customer_group_columns():
+        _repoint_customer_group(row.table_name, row.column_name)
+
+    if frappe.db.exists("DocType", "Selling Settings"):
+        frappe.db.set_single_value("Selling Settings", "customer_group", DEFAULT_CUSTOMER_GROUP)
+        frappe.db.set_default("Customer Group", DEFAULT_CUSTOMER_GROUP)
+
+    for name in frappe.get_all(
+        "Customer Group",
+        filters={"name": ("not in", [root, DEFAULT_CUSTOMER_GROUP])},
+        pluck="name",
+        order_by="lft desc",
+    ):
+        frappe.delete_doc("Customer Group", name, force=True, ignore_permissions=True)
+
+    frappe.clear_cache()
+
+
+def _customer_group_columns():
+    """Every (table, column) in this site's DB that stores a Customer Group."""
+    return frappe.db.sql(
+        """select table_name, column_name
+        from information_schema.columns
+        where table_schema = database()
+            and table_name like %s
+            and column_name in ('customer_group', 'other_customer_group')""",
+        ("tab%",),
+        as_dict=True,
+    )
+
+
+def _repoint_customer_group(table, column):
+    """Point every stored value of `column` at DEFAULT_CUSTOMER_GROUP (raw UPDATE)."""
+    frappe.db.sql(
+        f"update `{table}` set `{column}` = %s where ifnull(`{column}`, '') != %s",
+        (DEFAULT_CUSTOMER_GROUP, DEFAULT_CUSTOMER_GROUP),
     )
 
 
@@ -1413,6 +1499,34 @@ def ensure_customer_utm_source_custom_fields():
                     "description": (
                         "Sumber datangnya pelanggan (opsional; mis. Walk In, "
                         "Reference, Instagram). Disalin dari Lead.utm_source."
+                    ),
+                }
+            ]
+        }
+    )
+
+
+def ensure_lead_customer_group_custom_fields():
+    """Add "Kategori" (customer_group) to Lead, default Non Category.
+
+    Options are Customer Group leaves (link_filters is_group = 0); copied to
+    Customer.customer_group on conversion. Not mandatory so old Leads stay
+    editable (collapse_customer_groups repoints blanks to Non Category).
+    """
+    create_custom_fields(
+        {
+            "Lead": [
+                {
+                    "fieldname": "customer_group",
+                    "label": "Kategori",
+                    "fieldtype": "Link",
+                    "options": "Customer Group",
+                    "default": DEFAULT_CUSTOMER_GROUP,
+                    "insert_after": "customer_type",
+                    "link_filters": json.dumps([["Customer Group", "is_group", "=", 0]]),
+                    "description": (
+                        "Kategori prospek (Link Customer Group). Disalin ke "
+                        "Customer.customer_group saat konversi."
                     ),
                 }
             ]

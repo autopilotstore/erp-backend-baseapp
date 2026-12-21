@@ -97,6 +97,7 @@ app_license = "mit"
 after_install = [
 	"baseapp.utils.enforce_baseapp_settings",
 	"baseapp.utils.collapse_item_groups",
+	"baseapp.utils.collapse_customer_groups",
 	"baseapp.utils.enable_item_naming_series",
 	"baseapp.utils.set_minimum_password_score",
 ]

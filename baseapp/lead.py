@@ -74,6 +74,9 @@ def enrich_customer_from_lead(doc, method=None):
     if lead.get("customer_type"):
         # Lead's Badan Usaha wins over _make_customer's company_name heuristic.
         doc.customer_type = lead.customer_type
+    if lead.get("customer_group"):
+        # Lead's Kategori wins over the default Customer Group from Selling Settings.
+        doc.customer_group = lead.customer_group
 
     if not doc.customer_primary_contact:
         doc.customer_primary_contact = _get_lead_contact(lead.name) or _create_lead_contact(lead)

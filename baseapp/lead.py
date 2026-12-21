@@ -69,6 +69,8 @@ def enrich_customer_from_lead(doc, method=None):
         doc.industry = lead.industry
     if lead.get("responsible_employee") and not doc.get("responsible_employee"):
         doc.responsible_employee = lead.responsible_employee
+    if lead.get("utm_source") and not doc.get("utm_source"):
+        doc.utm_source = lead.utm_source
 
     if not doc.customer_primary_contact:
         doc.customer_primary_contact = _get_lead_contact(lead.name) or _create_lead_contact(lead)

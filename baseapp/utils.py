@@ -65,6 +65,9 @@ def enforce_baseapp_settings():
     # Lead & Customer: Penanggung Jawab = Employee (optional, independent of lead_owner)
     ensure_responsible_employee_custom_fields()
 
+    # Customer: "Sumber" mirrors Lead.utm_source (Lead keeps the native UTM Source link)
+    ensure_customer_utm_source_custom_fields()
+
     # Customer & Supplier: narrow the "Badan Usaha" options (drop Partnership)
     ensure_party_type_options()
 
@@ -1382,6 +1385,34 @@ def ensure_responsible_employee_custom_fields():
                 {**fields[0], "insert_after": "lead_name"},
                 {**fields[1]},
             ],
+        }
+    )
+
+
+def ensure_customer_utm_source_custom_fields():
+    """Add the "Sumber" field to Customer, mirroring Lead.utm_source.
+
+    Decision 2026-12-21 (option A): Lead keeps the native UTM Source link field
+    `utm_source` (formerly `source`); Customer has no equivalent, so this custom
+    field receives the Lead value on conversion. Label is the UI label "Sumber"
+    (value = a UTM Source record, e.g. Walk In / Reference / Instagram).
+    """
+    create_custom_fields(
+        {
+            "Customer": [
+                {
+                    "fieldname": "utm_source",
+                    "label": "Sumber",
+                    "fieldtype": "Link",
+                    "options": "UTM Source",
+                    "insert_after": "responsible_employee_name",
+                    "in_standard_filter": 1,
+                    "description": (
+                        "Sumber datangnya pelanggan (opsional; mis. Walk In, "
+                        "Reference, Instagram). Disalin dari Lead.utm_source."
+                    ),
+                }
+            ]
         }
     )
 

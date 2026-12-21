@@ -17,11 +17,13 @@ from baseapp.api.user_access import (
     get_warehouse_access,
     set_user_access,
 )
+from baseapp.api.utm_source import search_utm_sources
 
 __all__ = [
     "check_item_name",
     "convert_lead",
     "search_employees",
+    "search_utm_sources",
     "set_item_favorite",
     "get_user_access",
     "get_warehouse_access",

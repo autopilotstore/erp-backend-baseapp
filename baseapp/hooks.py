@@ -160,6 +160,15 @@ doc_events = {
 		# map pin: latitude/longitude must be a pair and within range
 		"validate": "baseapp.utils.validate_address_location",
 	},
+	"Customer": {
+		# Lead -> Customer: copy territory/industry + make sure a primary
+		# Contact/Address exists (covers manual & automatic conversion)
+		"before_insert": "baseapp.lead.enrich_customer_from_lead",
+	},
+	"Lead": {
+		# status "Converted" must never exist without a Customer
+		"on_update": "baseapp.lead.create_customer_for_converted_lead",
+	},
 	"Item": {
 		# variants get a plain series code instead of "{template}-{abbr}"; must run
 		# before set_new_name() picks the name, hence before_insert

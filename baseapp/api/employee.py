@@ -39,6 +39,9 @@ def search_employees(txt=None, company=None, limit=DEFAULT_LIMIT):
     size = cint(limit) or DEFAULT_LIMIT
     size = max(1, min(size, MAX_LIMIT))
 
+    # Default to the caller's/Global Defaults company when not given.
+    company = company or frappe.defaults.get_user_default("company")
+
     filters = {"status": "Active"}
     if company:
         filters["company"] = company

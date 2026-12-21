@@ -71,6 +71,9 @@ def enrich_customer_from_lead(doc, method=None):
         doc.responsible_employee = lead.responsible_employee
     if lead.get("utm_source") and not doc.get("utm_source"):
         doc.utm_source = lead.utm_source
+    if lead.get("customer_type"):
+        # Lead's Badan Usaha wins over _make_customer's company_name heuristic.
+        doc.customer_type = lead.customer_type
 
     if not doc.customer_primary_contact:
         doc.customer_primary_contact = _get_lead_contact(lead.name) or _create_lead_contact(lead)
@@ -92,6 +95,8 @@ def convert_lead_to_customer(source_name, ignore_permissions=False):
     if existing:
         if lead.status != "Converted":
             lead.db_set("status", "Converted")
+        if not lead.disabled:
+            frappe.db.set_value("Lead", source_name, "disabled", 1, update_modified=False)
         return existing, True
 
     if lead.disabled:
@@ -127,9 +132,25 @@ def create_customer_for_converted_lead(doc, method=None):
         return
 
     if get_customer_for_lead(doc.name):
+        if not doc.disabled:
+            doc.disabled = 1
+            frappe.db.set_value("Lead", doc.name, "disabled", 1, update_modified=False)
         return
 
     convert_lead_to_customer(doc.name)
+    doc.disabled = 1
+
+
+def archive_lead_after_conversion(doc, method=None):
+    """``doc_events['Customer']['after_insert']``.
+
+    Archive the source Lead (disabled=1) for every conversion path, including
+    ERPNext's automatic Quotation -> Sales Order / Sales Invoice conversion
+    (which sets Lead.status with db_set and never runs Lead hooks).
+    """
+    if not doc.get("lead_name"):
+        return
+    frappe.db.set_value("Lead", doc.lead_name, "disabled", 1, update_modified=False)
 
 
 def _get_lead_contact(lead_name):

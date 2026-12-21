@@ -164,6 +164,8 @@ doc_events = {
 		# Lead -> Customer: copy territory/industry + make sure a primary
 		# Contact/Address exists (covers manual & automatic conversion)
 		"before_insert": "baseapp.lead.enrich_customer_from_lead",
+		# archive the source Lead (disabled=1) for every conversion path
+		"after_insert": "baseapp.lead.archive_lead_after_conversion",
 	},
 	"Lead": {
 		# status "Converted" must never exist without a Customer

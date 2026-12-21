@@ -68,6 +68,9 @@ def enforce_baseapp_settings():
     # Customer: "Sumber" mirrors Lead.utm_source (Lead keeps the native UTM Source link)
     ensure_customer_utm_source_custom_fields()
 
+    # Lead: Badan Usaha (Individual/Company), copied to Customer.customer_type
+    ensure_lead_customer_type_custom_fields()
+
     # Customer & Supplier: narrow the "Badan Usaha" options (drop Partnership)
     ensure_party_type_options()
 
@@ -1410,6 +1413,34 @@ def ensure_customer_utm_source_custom_fields():
                     "description": (
                         "Sumber datangnya pelanggan (opsional; mis. Walk In, "
                         "Reference, Instagram). Disalin dari Lead.utm_source."
+                    ),
+                }
+            ]
+        }
+    )
+
+
+def ensure_lead_customer_type_custom_fields():
+    """Add "Badan Usaha" (customer_type) to Lead, matching Customer's options.
+
+    Decision 2026-12-21 (option b): explicit Perorangan/Perusahaan selection on
+    Lead (default Individual), instead of deriving it from company_name only.
+    Copied to Customer.customer_type on conversion (enrich_customer_from_lead).
+    Not mandatory so existing Leads stay editable.
+    """
+    create_custom_fields(
+        {
+            "Lead": [
+                {
+                    "fieldname": "customer_type",
+                    "label": "Badan Usaha",
+                    "fieldtype": "Select",
+                    "options": "Individual\nCompany",
+                    "default": "Individual",
+                    "insert_after": "company_name",
+                    "description": (
+                        "Jenis badan usaha prospek (Perorangan/Perusahaan). "
+                        "Disalin ke Customer saat konversi."
                     ),
                 }
             ]

@@ -62,6 +62,9 @@ def enforce_baseapp_settings():
     # Customer: optional identity fields (NIK, date of birth)
     ensure_customer_identity_custom_fields()
 
+    # Lead & Customer: Penanggung Jawab = Employee (optional, independent of lead_owner)
+    ensure_responsible_employee_custom_fields()
+
     # Customer & Supplier: narrow the "Badan Usaha" options (drop Partnership)
     ensure_party_type_options()
 
@@ -1332,6 +1335,53 @@ def ensure_customer_identity_custom_fields():
                     "description": "Tanggal lahir pelanggan (opsional).",
                 },
             ]
+        }
+    )
+
+
+def ensure_responsible_employee_custom_fields():
+    """Add the Penanggung Jawab field (Link -> Employee) to Lead and Customer.
+
+    Decision 2026-12-21 (option B): `responsible_employee` is independent from
+    the native `lead_owner` (User). `lead_owner` stays the technical owner
+    (default logged-in user); `responsible_employee` is the business person in
+    charge. It is optional (may be empty, e.g. tenants without HRD), and an
+    Employee without a linked user is allowed. Old Leads are not backfilled.
+
+    `responsible_employee_name` mirrors Employee.employee_name (read only,
+    hidden) so lists can show the name without reading the Employee doctype.
+    """
+    fields = [
+        {
+            "fieldname": "responsible_employee",
+            "label": "Penanggung Jawab",
+            "fieldtype": "Link",
+            "options": "Employee",
+            "insert_after": "lead_owner",
+            "in_standard_filter": 1,
+            "description": (
+                "Karyawan (Employee) yang menangani prospek/pelanggan ini "
+                "(opsional; boleh kosong)."
+            ),
+        },
+        {
+            "fieldname": "responsible_employee_name",
+            "label": "Penanggung Jawab (Nama)",
+            "fieldtype": "Data",
+            "read_only": 1,
+            "fetch_from": "responsible_employee.employee_name",
+            "insert_after": "responsible_employee",
+            "hidden": 1,
+            "print_hide": 1,
+        },
+    ]
+    create_custom_fields(
+        {
+            "Lead": fields,
+            "Customer": [
+                {**fields[0], "insert_after": "lead_name"},
+                {**fields[1]},
+            ],
         }
     )
 

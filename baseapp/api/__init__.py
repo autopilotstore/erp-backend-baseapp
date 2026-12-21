@@ -8,6 +8,7 @@ Re-exported here so the public path stays short
 tests membership of that set — so a re-exported name is recognised just fine.
 """
 
+from baseapp.api.employee import search_employees
 from baseapp.api.item_favorite import set_item_favorite
 from baseapp.api.item_name import check_item_name
 from baseapp.api.lead import convert_lead
@@ -20,6 +21,7 @@ from baseapp.api.user_access import (
 __all__ = [
     "check_item_name",
     "convert_lead",
+    "search_employees",
     "set_item_favorite",
     "get_user_access",
     "get_warehouse_access",

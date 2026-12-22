@@ -156,6 +156,8 @@ after_migrate = "baseapp.utils.enforce_baseapp_settings"
 doc_events = {
 	"Contact": {
 		"validate": "baseapp.utils.set_contact_status_open",
+		# keep Customer/Supplier email_id/mobile_no mirrors in sync with primary Contact
+		"on_update": "baseapp.contact.sync_mirrors_from_contact",
 	},
 	"Address": {
 		# map pin: latitude/longitude must be a pair and within range
@@ -167,6 +169,12 @@ doc_events = {
 		"before_insert": "baseapp.lead.enrich_customer_from_lead",
 		# archive the source Lead (disabled=1) for every conversion path
 		"after_insert": "baseapp.lead.archive_lead_after_conversion",
+		# refresh hidden email_id/mobile_no mirrors from customer_primary_contact
+		"on_update": "baseapp.contact.sync_party_primary_contact_mirrors",
+	},
+	"Supplier": {
+		# refresh hidden email_id/mobile_no mirrors from supplier_primary_contact
+		"on_update": "baseapp.contact.sync_party_primary_contact_mirrors",
 	},
 	"Lead": {
 		# status "Converted" must never exist without a Customer

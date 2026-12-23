@@ -78,33 +78,55 @@ HEADER_ALIASES = {
     "tanggal buat": "creation",
 }
 
-SAMPLE_ROWS = [
-    {
-        "customer_name": "Toko Maju Jaya",
-        "customer_group": "Distributor",
-        "customer_type": "Perusahaan",
-        "mobile_no": "+62 21 555-0101",
-        "email_id": "halo@tokomaju.com",
-        "tax_id": "01.234.567.8-000.000",
-        "responsible_employee": "Budi Santoso",
-        "utm_source": "Marketplace",
-        "bank": "BCA",
-        "account_name": "Toko Maju Jaya",
-        "bank_account_no": "1234567890",
-    },
-    {
-        "customer_name": "Rina Wijaya",
-        "customer_group": "Umum",
-        "customer_type": "Perorangan",
-        "mobile_no": "+62 812-9999-0000",
-        "email_id": "rina@gmail.com",
-        "nik": "3201234567890001",
-        "date_of_birth": "1990-05-12",
-        "responsible_employee": "Andi Saputra",
-        "responsible_customer": "Toko Maju Jaya",
-        "utm_source": "Referral",
-    },
-]
+SAMPLE_SIGNATURES = (
+    {"customer_name": "Toko Maju Jaya", "mobile_no": "+62 21 555-0101"},
+    {"customer_name": "Rina Wijaya", "mobile_no": "+62 812-9999-0000"},
+)
+
+
+def _sample_rows(masters):
+    """Example rows built from the live masters so every lookup value is real.
+
+    ponytail: values are only picked from the master lists, never invented —
+    if a master is empty the sample cell is skipped instead of naming a value
+    the importer would reject.
+    """
+    groups, sources, banks, employees, customers = masters
+
+    def first(values):
+        # first value that is unambiguous for the import lookup
+        counts = {}
+        for value in values:
+            counts[value] = counts.get(value, 0) + 1
+        return next((value for value in values if counts[value] == 1), None)
+
+    return [
+        {
+            "customer_name": "Toko Maju Jaya",
+            "customer_group": first(groups),
+            "customer_type": "Perusahaan",
+            "mobile_no": "+62 21 555-0101",
+            "email_id": "halo@tokomaju.com",
+            "tax_id": "01.234.567.8-000.000",
+            "responsible_employee": first(employees),
+            "utm_source": first(sources),
+            "bank": first(banks),
+            "account_name": "Toko Maju Jaya",
+            "bank_account_no": "1234567890",
+        },
+        {
+            "customer_name": "Rina Wijaya",
+            "customer_group": first(groups),
+            "customer_type": "Perorangan",
+            "mobile_no": "+62 812-9999-0000",
+            "email_id": "rina@gmail.com",
+            "nik": "3201234567890001",
+            "date_of_birth": "1990-05-12",
+            "responsible_employee": first(employees),
+            "responsible_customer": first(customers),
+            "utm_source": first(sources),
+        },
+    ]
 
 
 def _has_customer_field(fieldname):
@@ -208,10 +230,12 @@ def _make_template_workbook():
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    for row_offset, sample in enumerate(SAMPLE_ROWS, start=3):
+    for row_offset, sample in enumerate(
+        _sample_rows((groups, sources, banks, employees, customers)), start=3
+    ):
         for col_index, header in enumerate(headers, start=1):
             key = _header_key(header)
-            if key and key in sample:
+            if key and sample.get(key):
                 ws.cell(row=row_offset, column=col_index, value=sample[key])
 
     for col_index, header in enumerate(headers, start=1):
@@ -563,15 +587,16 @@ def _read_customer_sheet(filename, filedata):
 
 
 def _is_sample_row(values, header_keys):
-    for sample in SAMPLE_ROWS:
-        matched = True
-        for key in set(header_keys):
-            if not key:
-                continue
-            if _cell_text(values.get(key)) != _cell_text(sample.get(key, "")):
-                matched = False
-                break
-        if matched:
+    """A sample row is recognised by its fixed columns only (name + phone).
+
+    Lookup columns (group/source/bank/employee/customer) come from the live
+    masters and may differ per site, so they must not be part of the match.
+    """
+    for signature in SAMPLE_SIGNATURES:
+        keys = [key for key in signature if key in header_keys]
+        if keys and all(
+            _cell_text(values.get(key)) == _cell_text(signature[key]) for key in keys
+        ):
             return True
     return False
 
@@ -611,6 +636,7 @@ def _resolve_customer_lookups():
     banks = frappe.get_all("Bank", fields=["name", "bank_name"], limit_page_length=0)
     employees = frappe.get_all(
         "Employee",
+        filters={"status": "Active"},
         fields=["name", "employee_name"],
         limit_page_length=0,
     )

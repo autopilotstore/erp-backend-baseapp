@@ -86,6 +86,10 @@ def enforce_baseapp_settings():
     # Warehouse Type "Store": seed on every site
     sync_warehouse_type()
 
+    # Bank: optional country field + common Indonesian banks
+    ensure_bank_custom_fields()
+    sync_banks()
+
     # Main Bank Account "Rekening Bank Utama" (under "1120.000 - Bank"): seed on every site
     sync_main_bank_account()
 
@@ -554,6 +558,60 @@ def sync_warehouse_type():
         frappe.get_doc(
             {"doctype": "Warehouse Type", "name": "Store", "description": "Store"}
         ).insert(ignore_permissions=True)
+
+
+BANK_SEED = (
+    "Bank Central Asia (BCA)",
+    "Bank Mandiri",
+    "Bank Rakyat Indonesia (BRI)",
+    "Bank Negara Indonesia (BNI)",
+    "Bank Syariah Indonesia (BSI)",
+    "Bank Tabungan Negara (BTN)",
+    "Bank CIMB Niaga",
+    "Bank Permata",
+    "Bank Danamon",
+    "Bank Mega",
+    "Bank OCBC NISP",
+    "Bank Panin",
+)
+
+
+def ensure_bank_custom_fields():
+    """Bank: optional ``country`` (Link -> Country) for the "Bank per negara"
+    dropdown."""
+    create_custom_fields(
+        {
+            "Bank": [
+                {
+                    "fieldname": "country",
+                    "label": "Negara",
+                    "fieldtype": "Link",
+                    "options": "Country",
+                    "insert_after": "website",
+                    "in_standard_filter": 1,
+                },
+            ]
+        }
+    )
+
+
+def sync_banks():
+    """Seed common Indonesian banks (idempotent).
+
+    ponytail: seeds name + country only (no SWIFT/website) — add those fields
+    to BANK_SEED when a consumer actually needs them. Existing records are
+    never overwritten; only a blank ``country`` is filled.
+    """
+    country = "Indonesia" if frappe.db.exists("Country", "Indonesia") else None
+    for bank_name in BANK_SEED:
+        if not frappe.db.exists("Bank", bank_name):
+            frappe.get_doc(
+                {"doctype": "Bank", "bank_name": bank_name, "country": country}
+            ).insert(ignore_permissions=True)
+        elif country and not frappe.db.get_value("Bank", bank_name, "country"):
+            frappe.db.set_value(
+                "Bank", bank_name, "country", country, update_modified=False
+            )
 
 
 MAIN_BANK_ACCOUNT = {

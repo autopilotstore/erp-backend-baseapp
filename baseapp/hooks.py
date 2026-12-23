@@ -164,6 +164,8 @@ doc_events = {
 		"validate": "baseapp.utils.validate_address_location",
 	},
 	"Customer": {
+		# referrer cannot be the Customer itself
+		"validate": "baseapp.utils.validate_responsible_customer",
 		# Lead -> Customer: copy territory/industry + make sure a primary
 		# Contact/Address exists (covers manual & automatic conversion)
 		"before_insert": "baseapp.lead.enrich_customer_from_lead",

@@ -65,6 +65,9 @@ def enforce_baseapp_settings():
     # Lead & Customer: Penanggung Jawab = Employee (optional, independent of lead_owner)
     ensure_responsible_employee_custom_fields()
 
+    # Lead & Customer: "dibawa oleh customer siapa" (referrer = existing Customer)
+    ensure_responsible_customer_custom_fields()
+
     # Customer: "Sumber" mirrors Lead.utm_source (Lead keeps the native UTM Source link)
     ensure_customer_utm_source_custom_fields()
 
@@ -1476,6 +1479,50 @@ def ensure_responsible_employee_custom_fields():
             ],
         }
     )
+
+
+def ensure_responsible_customer_custom_fields():
+    """Add "dibawa oleh pelanggan siapa" (Link -> Customer) to Lead and Customer.
+
+    Referral tracking: an existing Customer (e.g. a doctor) recommends us to a
+    new prospect, so the Penanggung Jawab is that Customer, not an Employee.
+    Optional, independent from `responsible_employee`. Lead value is copied to
+    Customer on conversion (enrich_customer_from_lead).
+
+    `responsible_customer_name` mirrors Customer.customer_name (read only,
+    hidden) so lists can show the name without reading Customer.
+    """
+    fields = [
+        {
+            "fieldname": "responsible_customer",
+            "label": "Penanggung Jawab (Pelanggan)",
+            "fieldtype": "Link",
+            "options": "Customer",
+            "insert_after": "responsible_employee_name",
+            "in_standard_filter": 1,
+            "description": (
+                "Pelanggan yang merekomendasikan/membawa prospek atau pelanggan "
+                "ini (opsional; boleh kosong)."
+            ),
+        },
+        {
+            "fieldname": "responsible_customer_name",
+            "label": "Penanggung Jawab Pelanggan (Nama)",
+            "fieldtype": "Data",
+            "read_only": 1,
+            "fetch_from": "responsible_customer.customer_name",
+            "insert_after": "responsible_customer",
+            "hidden": 1,
+            "print_hide": 1,
+        },
+    ]
+    create_custom_fields({"Lead": fields, "Customer": fields})
+
+
+def validate_responsible_customer(doc, method=None):
+    """A party cannot be its own referrer (would form a self-loop)."""
+    if doc.get("responsible_customer") and doc.get("responsible_customer") == doc.name:
+        frappe.throw("Penanggung Jawab (Pelanggan) tidak boleh sama dengan pelanggan ini.")
 
 
 def ensure_customer_utm_source_custom_fields():

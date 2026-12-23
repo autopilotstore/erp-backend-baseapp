@@ -33,9 +33,9 @@ BASE_HEADERS = [
     "NIK",
     "Nomor Pajak",
     "Tanggal Lahir",
-    "Penanggung Jawab",
 ]
 BANK_HEADERS = ["Nama Bank", "Nama Rekening", "Nomor Rekening"]
+REFERRAL_HEADERS = ["Referral Karyawan", "Referral Pelanggan"]
 AUTO_EXPORT_HEADERS = ["Status", "Dibuat Oleh", "Tanggal Buat"]
 CUSTOMER_TYPE_LABELS = ["Perorangan", "Perusahaan"]
 CUSTOMER_TYPE_MAP = {
@@ -66,9 +66,8 @@ HEADER_ALIASES = {
     "tax id": "tax_id",
     "tanggal lahir": "date_of_birth",
     "date of birth": "date_of_birth",
-    "penanggung jawab": "responsible_employee",
-    "referral karyawan": "referral_employee",
-    "referral pelanggan": "referral_customer",
+    "referral karyawan": "responsible_employee",
+    "referral pelanggan": "responsible_customer",
     "sumber": "utm_source",
     "source": "utm_source",
     "nama bank": "bank",
@@ -88,7 +87,6 @@ SAMPLE_ROWS = [
         "email_id": "halo@tokomaju.com",
         "tax_id": "01.234.567.8-000.000",
         "responsible_employee": "Budi Santoso",
-        "referral_employee": "Andi Saputra",
         "utm_source": "Marketplace",
         "bank": "BCA",
         "account_name": "Toko Maju Jaya",
@@ -102,7 +100,8 @@ SAMPLE_ROWS = [
         "email_id": "rina@gmail.com",
         "nik": "3201234567890001",
         "date_of_birth": "1990-05-12",
-        "referral_customer": "Toko Maju Jaya",
+        "responsible_employee": "Andi Saputra",
+        "responsible_customer": "Toko Maju Jaya",
         "utm_source": "Referral",
     },
 ]
@@ -114,10 +113,8 @@ def _has_customer_field(fieldname):
 
 def _template_headers():
     headers = list(BASE_HEADERS)
-    if _has_customer_field("referral_employee"):
-        headers.append("Referral Karyawan")
-    if _has_customer_field("referral_customer"):
-        headers.append("Referral Pelanggan")
+    headers.append(REFERRAL_HEADERS[0])
+    headers.append(REFERRAL_HEADERS[1])
     headers.append("Sumber")
     headers.extend(BANK_HEADERS)
     return headers
@@ -163,7 +160,14 @@ def _masters():
     )
     sources = frappe.get_all("UTM Source", pluck="name", order_by="name asc")
     banks = frappe.get_all("Bank", pluck="name", order_by="name asc")
-    return groups, sources, banks
+    employees = frappe.get_all(
+        "Employee",
+        filters={"status": "Active"},
+        pluck="employee_name",
+        order_by="employee_name asc",
+    )
+    customers = frappe.get_all("Customer", pluck="customer_name", order_by="customer_name asc")
+    return groups, sources, banks, employees, customers
 
 
 def _add_list_column(ws, column, values):
@@ -178,7 +182,7 @@ def _make_template_workbook():
     from openpyxl.workbook.defined_name import DefinedName
     from openpyxl.worksheet.datavalidation import DataValidation
 
-    groups, sources, banks = _masters()
+    groups, sources, banks, employees, customers = _masters()
     headers = _template_headers()
     wb = Workbook()
     ws = wb.active
@@ -187,7 +191,7 @@ def _make_template_workbook():
     instruction = (
         "PETUNJUK: * = wajib. ID kosong = tambah baru; ID terisi = perbarui data. "
         "Badan Usaha = Perorangan/Perusahaan. NIK hanya Indonesia (negara lain = ID). "
-        "Nama Bank/Sumber/Kategori = pilih dari dropdown. Baris contoh di bawah otomatis dilewati."
+        "Nama Bank/Sumber/Kategori/Referral = pilih dari dropdown. Baris contoh di bawah otomatis dilewati."
     )
     ws.cell(row=1, column=1, value=instruction)
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(1, len(headers)))
@@ -233,6 +237,16 @@ def _make_template_workbook():
         _add_list_column(lists, 4, CUSTOMER_TYPE_LABELS),
         "CustomerImportCustomerType",
     )
+    list_ranges["employees"] = (
+        "E",
+        _add_list_column(lists, 5, employees),
+        "CustomerImportEmployees",
+    )
+    list_ranges["customers"] = (
+        "F",
+        _add_list_column(lists, 6, customers),
+        "CustomerImportCustomers",
+    )
     lists.sheet_state = "hidden"
 
     def add_validation(header_name, source):
@@ -244,6 +258,8 @@ def _make_template_workbook():
         if not col_index or not source:
             return
         letter, count, range_name = source
+        if not count:
+            return
         wb.defined_names[range_name] = DefinedName(
             range_name,
             attr_text=f"'{LISTS_SHEET}'!${letter}$1:${letter}${count}",
@@ -261,6 +277,8 @@ def _make_template_workbook():
     add_validation("utm_source", list_ranges.get(2))
     add_validation("bank", list_ranges.get(3))
     add_validation("customer_type", list_ranges.get("customer_type"))
+    add_validation("responsible_employee", list_ranges.get("employees"))
+    add_validation("responsible_customer", list_ranges.get("customers"))
 
     ws.freeze_panes = "A3"
     return wb
@@ -342,8 +360,6 @@ def export_customers(filters=None):
     from openpyxl import Workbook
     from frappe.desk.utils import provide_binary_file
 
-    has_referral_employee = _has_customer_field("referral_employee")
-    has_referral_customer = _has_customer_field("referral_customer")
     fields = [
         "name",
         "customer_name",
@@ -353,6 +369,7 @@ def export_customers(filters=None):
         "tax_id",
         "date_of_birth",
         "responsible_employee",
+        "responsible_customer",
         "utm_source",
         "customer_primary_contact",
         "email_id",
@@ -361,10 +378,6 @@ def export_customers(filters=None):
         "creation",
         "disabled",
     ]
-    if has_referral_employee:
-        fields.append("referral_employee")
-    if has_referral_customer:
-        fields.append("referral_customer")
 
     rows = frappe.get_all(
         "Customer",
@@ -403,11 +416,8 @@ def export_customers(filters=None):
             bank_map.setdefault(bank.party, bank)
 
     employee_map = _employee_display_map()
-    referral_employee_ids = [row.get("referral_employee") for row in rows if row.get("referral_employee")]
-    if referral_employee_ids and not employee_map:
-        employee_map = _employee_display_map()
     referral_customer_map = _customer_display_map(
-        [row.get("referral_customer") for row in rows if row.get("referral_customer")]
+        [row.get("responsible_customer") for row in rows if row.get("responsible_customer")]
     )
     user_map = _user_display_map([row.owner for row in rows if row.owner])
 
@@ -439,9 +449,8 @@ def export_customers(filters=None):
             "tax_id": row.tax_id or "",
             "date_of_birth": _cell_text(row.date_of_birth),
             "responsible_employee": employee_map.get(row.responsible_employee, row.responsible_employee or ""),
-            "referral_employee": employee_map.get(row.get("referral_employee"), row.get("referral_employee") or ""),
-            "referral_customer": referral_customer_map.get(
-                row.get("referral_customer"), row.get("referral_customer") or ""
+            "responsible_customer": referral_customer_map.get(
+                row.get("responsible_customer"), row.get("responsible_customer") or ""
             ),
             "utm_source": row.utm_source or "",
             "bank": bank.get("bank") or "",
@@ -605,11 +614,17 @@ def _resolve_customer_lookups():
         fields=["name", "employee_name"],
         limit_page_length=0,
     )
+    customers = frappe.get_all(
+        "Customer",
+        fields=["name", "customer_name"],
+        limit_page_length=0,
+    )
     return {
         "groups": _lookup_map(groups, keys=("name",)),
         "sources": _lookup_map(sources, keys=("name", "description")),
         "banks": _lookup_map(banks, keys=("name", "bank_name")),
         "employees": _lookup_map(employees, keys=("name", "employee_name")),
+        "customers": _lookup_map(customers, keys=("name", "customer_name")),
     }
 
 
@@ -769,25 +784,16 @@ def _process_import_row(row_number, values, lookups, processed_names):
     date_of_birth = _cell_text(values.get("date_of_birth"))
     if date_of_birth:
         customer.date_of_birth = _validate_date(date_of_birth)
-    responsible = _cell_text(values.get("responsible_employee"))
-    if responsible:
-        customer.responsible_employee = _resolve_single(lookups["employees"], responsible, _("Penanggung Jawab"))
-    if _has_customer_field("referral_employee"):
-        referral_employee = _cell_text(values.get("referral_employee"))
-        if referral_employee:
-            customer.referral_employee = _resolve_single(lookups["employees"], referral_employee, _("Referral Karyawan"))
-    if _has_customer_field("referral_customer"):
-        referral_customer = _cell_text(values.get("referral_customer"))
-        if referral_customer:
-            referral_matches = frappe.get_all(
-                "Customer",
-                filters={"customer_name": referral_customer},
-                fields=["name"],
-                limit_page_length=1,
-            )
-            if not referral_matches:
-                raise frappe.ValidationError(_("Referral Pelanggan \"{0}\" tidak ditemukan.").format(referral_customer))
-            customer.referral_customer = referral_matches[0].name
+    referral_employee = _cell_text(values.get("responsible_employee"))
+    if referral_employee:
+        customer.responsible_employee = _resolve_single(
+            lookups["employees"], referral_employee, _("Referral Karyawan")
+        )
+    referral_customer = _cell_text(values.get("responsible_customer"))
+    if referral_customer:
+        customer.responsible_customer = _resolve_single(
+            lookups["customers"], referral_customer, _("Referral Pelanggan")
+        )
 
     bank = _cell_text(values.get("bank"))
     account_name = _cell_text(values.get("account_name"))

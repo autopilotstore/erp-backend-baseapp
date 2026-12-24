@@ -1684,3 +1684,49 @@ def ensure_party_type_options():
     """
     for (doctype, fieldname), options in PARTY_TYPE_OPTIONS.items():
         make_property_setter(doctype, fieldname, "options", options, "Text")
+
+
+BUSINESS_OWNER_ROLE_PROFILE = "Business Owner"
+
+
+def sync_business_owner_role_profile():
+    """Ensure Role Profile "Business Owner" (all enabled roles) exists, then
+    point every non-standard user at it (idempotent, one-shot via patch).
+
+    ERPNext's User form has no role picker in this app (UI shows Role Profile),
+    so legacy users without a profile get full access through this profile.
+    Frappe re-derives User.roles from the profile on save.
+    """
+    roles = sorted(
+        frappe.get_all(
+            "Role", filters={"disabled": 0, "name": ["!=", "All"]}, pluck="name"
+        )
+    )
+    if frappe.db.exists("Role Profile", BUSINESS_OWNER_ROLE_PROFILE):
+        profile = frappe.get_doc("Role Profile", BUSINESS_OWNER_ROLE_PROFILE)
+        if sorted(row.role for row in profile.roles) != roles:
+            profile.roles = []
+            for role in roles:
+                profile.append("roles", {"role": role})
+            profile.save(ignore_permissions=True)
+    else:
+        frappe.get_doc(
+            {
+                "doctype": "Role Profile",
+                "role_profile": BUSINESS_OWNER_ROLE_PROFILE,
+                "roles": [{"role": role} for role in roles],
+            }
+        ).insert(ignore_permissions=True)
+
+    for name in frappe.get_all(
+        "User",
+        filters={
+            "name": ["not in", ["Administrator", "Guest"]],
+            "role_profile_name": ["!=", BUSINESS_OWNER_ROLE_PROFILE],
+        },
+        pluck="name",
+    ):
+        doc = frappe.get_doc("User", name)
+        doc.role_profiles = []
+        doc.append("role_profiles", {"role_profile": BUSINESS_OWNER_ROLE_PROFILE})
+        doc.save(ignore_permissions=True)

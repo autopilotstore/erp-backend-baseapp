@@ -100,6 +100,7 @@ after_install = [
 	"baseapp.utils.collapse_customer_groups",
 	"baseapp.utils.enable_item_naming_series",
 	"baseapp.utils.set_minimum_password_score",
+	"baseapp.utils.sync_business_owner_role_profile",
 ]
 after_migrate = "baseapp.utils.enforce_baseapp_settings"
 

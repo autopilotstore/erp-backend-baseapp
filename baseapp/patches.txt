@@ -12,3 +12,4 @@ baseapp.patches.set_minimum_password_score
 baseapp.patches.backfill_hashtag_master
 baseapp.patches.sync_product_bundle_item_flag
 baseapp.patches.collapse_customer_groups
+baseapp.patches.sync_business_owner_role_profile

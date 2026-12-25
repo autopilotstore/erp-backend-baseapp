@@ -161,6 +161,10 @@ doc_events = {
 		# keep Customer/Supplier email_id/mobile_no mirrors in sync with primary Contact
 		"on_update": "baseapp.contact.sync_mirrors_from_contact",
 	},
+	"Warehouse": {
+		# an outlet (group) cannot be disabled while a child warehouse still holds stock
+		"validate": "baseapp.utils.validate_outlet_disable",
+	},
 	"Address": {
 		# map pin: latitude/longitude must be a pair and within range
 		"validate": "baseapp.utils.validate_address_location",

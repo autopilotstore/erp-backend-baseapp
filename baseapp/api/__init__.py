@@ -28,10 +28,12 @@ from baseapp.api.lead_transfer import (
     import_leads,
 )
 from baseapp.api.user_access import (
+    get_pos_profile_access,
     get_user_access,
     get_warehouse_access,
     set_user_access,
 )
+from baseapp.api.header import get_header_options
 from baseapp.api.utm_source import search_utm_sources
 
 __all__ = [
@@ -51,5 +53,7 @@ __all__ = [
     "set_item_favorite",
     "get_user_access",
     "get_warehouse_access",
+    "get_pos_profile_access",
+    "get_header_options",
     "set_user_access",
 ]

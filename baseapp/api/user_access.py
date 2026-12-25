@@ -206,6 +206,69 @@ def get_warehouse_access(warehouse):
     }
 
 
+@frappe.whitelist(methods=["GET", "POST"])
+def get_pos_profile_access(pos_profile):
+    """Read-only viewer: who may use a POS Profile (cashier access).
+
+    Access is the standard ``POS Profile.applicable_for_users`` child table;
+    an empty table means every active System User may use the counter, in which
+    case the active users are returned as ``unrestricted_users``. Needs ``read``
+    on the POS Profile; the user list is read with ``ignore_permissions`` so a
+    cashier-facing role does not need ``read`` on User.
+    """
+    if not frappe.db.exists("POS Profile", pos_profile):
+        frappe.throw(
+            _("POS Profile not found: {0}").format(frappe.bold(pos_profile)),
+            frappe.DoesNotExistError,
+        )
+    frappe.has_permission("POS Profile", "read", doc=pos_profile, throw=True)
+
+    rows = frappe.get_all(
+        "POS Profile User",
+        filters={"parent": pos_profile, "parenttype": "POS Profile"},
+        fields=["user", "default"],
+        order_by="idx asc",
+    )
+    explicit = [row.user for row in rows if row.user]
+    defaults = {row.user for row in rows if row.user and row.default}
+
+    if explicit:
+        info = _user_info_map(set(explicit))
+        users = [
+            {
+                "user": user,
+                "full_name": info.get(user, {}).get("full_name") or user,
+                "enabled": int(info.get(user, {}).get("enabled") or 0),
+                "default": 1 if user in defaults else 0,
+            }
+            for user in explicit
+        ]
+        unrestricted_users = []
+    else:
+        users = []
+        active = frappe.get_all(
+            "User",
+            filters={
+                "enabled": 1,
+                "user_type": "System User",
+                "name": ("not in", ["Administrator", "Guest"]),
+            },
+            fields=["name", "full_name"],
+            order_by="full_name asc",
+            ignore_permissions=True,
+        )
+        unrestricted_users = [
+            {"user": row.name, "full_name": row.full_name or row.name} for row in active
+        ]
+
+    return {
+        "pos_profile": pos_profile,
+        "users": users,
+        "unrestricted_users": unrestricted_users,
+        "unrestricted_count": len(unrestricted_users),
+    }
+
+
 def _user_access_payload(user):
     """Direct ``User Permission`` rows of ``user`` for Warehouse + labels."""
     rows = frappe.get_all(

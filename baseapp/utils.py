@@ -102,6 +102,9 @@ def enforce_baseapp_settings():
     # POS payment methods on the standard Mode of Payment masters (+ QRIS/Piutang)
     sync_mode_of_payments()
 
+    # Company.write_off_account: fill from the existing COA when empty
+    sync_company_write_off_accounts()
+
     # Item Reorder: max stock threshold per (item, warehouse) — informational only
     ensure_item_reorder_custom_fields()
 
@@ -227,6 +230,40 @@ def validate_address_location(doc, method=None):
 
     if not -180 <= flt(longitude) <= 180:
         frappe.throw("Longitude harus di antara -180 dan 180 derajat.")
+
+
+def validate_outlet_disable(doc, method=None):
+    """Reject disabling an outlet (group warehouse) while a child holds stock.
+
+    ERPNext already refuses ``disabled=1`` on a ledger warehouse with stock
+    (``Bin.actual_qty != 0``); a group normally has no Bin rows of its own, so
+    without this hook an outlet could be disabled while its warehouses still
+    carry stock. Leaves (``is_group=0``) stay with ERPNext's own check.
+    """
+    if not doc.get("disabled") or doc.is_new() or not doc.has_value_changed("disabled"):
+        return
+    if not doc.get("is_group"):
+        return
+
+    children = frappe.get_all(
+        "Warehouse",
+        filters={"lft": (">", doc.lft), "rgt": ("<", doc.rgt), "is_group": 0},
+        pluck="name",
+    )
+    if not children:
+        return
+
+    stock = frappe.db.get_value(
+        "Bin",
+        {"warehouse": ("in", children), "actual_qty": ("!=", 0)},
+        ["warehouse", "item_code"],
+        as_dict=True,
+    )
+    if stock:
+        frappe.throw(
+            f"Outlet {doc.name} tidak dapat dinonaktifkan karena gudang {stock.warehouse} "
+            f"masih memiliki stok untuk Item {stock.item_code}."
+        )
 
 
 def ensure_warehouse_custom_fields():
@@ -766,6 +803,41 @@ def sync_payment_gateway_account():
             account_name="Piutang Payment Gateway",
             parent_number="1132.000",
         )
+
+
+WRITE_OFF_ACCOUNT_NEEDLES = ("selisih pembayaran", "round off", "pembulatan")
+
+
+def _find_account_by_name(company, needles):
+    """First ledger account of the company whose name contains one of the needles."""
+    rows = frappe.get_all(
+        "Account",
+        filters={"company": company, "is_group": 0},
+        fields=["name"],
+        order_by="account_number asc",
+    )
+    lowered = [needle.lower() for needle in needles]
+    for row in rows:
+        name = (row.name or "").lower()
+        if any(needle in name for needle in lowered):
+            return row.name
+    return None
+
+
+def sync_company_write_off_accounts():
+    """Fill ``Company.write_off_account`` from the existing COA when it is empty.
+
+    The POS Profile save requires ``write_off_account``; the app resolves it from
+    the company first (COA sementara until the accountant's final names arrive).
+    Existing values are never overwritten; a company without a matching account
+    is skipped silently.
+    """
+    for company in frappe.get_all("Company", pluck="name"):
+        if frappe.db.get_value("Company", company, "write_off_account"):
+            continue
+        account = _find_account_by_name(company, WRITE_OFF_ACCOUNT_NEEDLES)
+        if account:
+            frappe.db.set_value("Company", company, "write_off_account", account, update_modified=False)
 
 
 MODE_OF_PAYMENT_SEED = (

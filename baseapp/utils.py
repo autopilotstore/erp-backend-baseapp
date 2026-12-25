@@ -56,6 +56,9 @@ def enforce_baseapp_settings():
     # Warehouse (outlet): outlet photo + "Show Address in E-Invoice" flag
     ensure_warehouse_custom_fields()
 
+    # POS Profile: cashier permission "allow warehouse change" (no native field in v16)
+    ensure_pos_profile_custom_fields()
+
     # Contact Phone: free-form label per phone row (Personal/Kantor/WhatsApp/dst.)
     ensure_contact_phone_label_custom_fields()
 
@@ -290,6 +293,30 @@ def ensure_warehouse_custom_fields():
                     "default": "0",
                     "insert_after": "warehouse_photo",
                 },
+            ]
+        }
+    )
+
+
+def ensure_pos_profile_custom_fields():
+    """POS Profile: cashier permission "allow warehouse change" (idempotent).
+
+    ERPNext v16 POS Profile has four of the five cashier permissions
+    (``allow_rate_change``, ``allow_discount_change``, ``hide_unavailable_items``,
+    ``disable_rounded_total``); "ganti gudang" has no native field (the name only
+    survives in a stale comment in ``pos_invoice.py``), so it is added here. No
+    ``custom_`` prefix so callers read it like a native field.
+    """
+    create_custom_fields(
+        {
+            "POS Profile": [
+                {
+                    "fieldname": "allow_warehouse_change",
+                    "label": "Allow User to Change Warehouse",
+                    "fieldtype": "Check",
+                    "default": "0",
+                    "insert_after": "allow_discount_change",
+                }
             ]
         }
     )

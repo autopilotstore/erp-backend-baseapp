@@ -101,6 +101,7 @@ after_install = [
 	"baseapp.utils.enable_item_naming_series",
 	"baseapp.utils.set_minimum_password_score",
 	"baseapp.utils.sync_business_owner_role_profile",
+	"baseapp.utils.remove_obsolete_custom_fields",
 ]
 after_migrate = "baseapp.utils.enforce_baseapp_settings"
 

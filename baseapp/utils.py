@@ -53,6 +53,9 @@ def enforce_baseapp_settings():
     # Address: map pin (latitude, longitude, place_id, pin_note)
     ensure_address_location_custom_fields()
 
+    # Warehouse (outlet): outlet photo + "Show Address in E-Invoice" flag
+    ensure_warehouse_custom_fields()
+
     # Contact Phone: free-form label per phone row (Personal/Kantor/WhatsApp/dst.)
     ensure_contact_phone_label_custom_fields()
 
@@ -95,6 +98,9 @@ def enforce_baseapp_settings():
 
     # Piutang Payment Gateway (under "1132.000 - Piutang Lain lain"): seed on every site
     sync_payment_gateway_account()
+
+    # POS payment methods on the standard Mode of Payment masters (+ QRIS/Piutang)
+    sync_mode_of_payments()
 
     # Item Reorder: max stock threshold per (item, warehouse) — informational only
     ensure_item_reorder_custom_fields()
@@ -221,6 +227,61 @@ def validate_address_location(doc, method=None):
 
     if not -180 <= flt(longitude) <= 180:
         frappe.throw("Longitude harus di antara -180 dan 180 derajat.")
+
+
+def ensure_warehouse_custom_fields():
+    """Warehouse (outlet): outlet photo + "Show Address in E-Invoice" flag (idempotent).
+
+    Field names carry no `custom_` prefix so callers read them like native fields
+    (same rule as Address latitude/longitude). ``warehouse_photo`` is the outlet
+    photo on the Outlet form (PNG >= 600x600 is checked by the form);
+    ``show_address_in_einvoice`` is the "Tampilkan Alamat di E-invoice" checkbox.
+    """
+    create_custom_fields(
+        {
+            "Warehouse": [
+                {
+                    "fieldname": "warehouse_photo",
+                    "label": "Outlet Photo",
+                    "fieldtype": "Attach Image",
+                    "insert_after": "warehouse_name",
+                },
+                {
+                    "fieldname": "show_address_in_einvoice",
+                    "label": "Show Address in E-Invoice",
+                    "fieldtype": "Check",
+                    "default": "0",
+                    "insert_after": "warehouse_photo",
+                },
+            ]
+        }
+    )
+
+
+# Custom fields the web app used to create on its own. Replaced by native/baseapp
+# fields (Warehouse.warehouse_photo, Warehouse.show_address_in_einvoice,
+# Address.latitude/longitude, Warehouse.parent_warehouse, POS Profile.tc_name ->
+# Terms and Conditions). Removed once via baseapp.patches.remove_obsolete_custom_fields.
+OBSOLETE_CUSTOM_FIELDS = {
+    "Warehouse": ("custom_outlet_photo", "custom_outlets"),
+    "Address": ("custom_latitude", "custom_longitude"),
+    "POS Profile": ("custom_kebijakan_retur", "custom_catatan_invoice"),
+}
+
+
+def remove_obsolete_custom_fields():
+    """Delete the custom fields the web app used to create itself (idempotent).
+
+    The orphaned database columns (if any) are harmless and left in place; the
+    fields are gone from the DocType meta so they no longer appear in forms/APIs.
+    """
+    for doctype, fieldnames in OBSOLETE_CUSTOM_FIELDS.items():
+        for fieldname in fieldnames:
+            name = frappe.db.get_value(
+                "Custom Field", {"dt": doctype, "fieldname": fieldname}, "name"
+            )
+            if name:
+                frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
 
 
 def ensure_sales_taxes_custom_fields():
@@ -705,6 +766,88 @@ def sync_payment_gateway_account():
             account_name="Piutang Payment Gateway",
             parent_number="1132.000",
         )
+
+
+MODE_OF_PAYMENT_SEED = (
+    # (Mode of Payment, default type, sumber akun default)
+    # Tunai = Cash, Transfer = Wire Transfer, Kartu = Credit Card (ERPNext default
+    # masters); QRIS + Piutang are added. Names stay English so we never duplicate
+    # the masters ERPNext already ships with (the app groups them to Indonesian
+    # labels: Tunai / Transfer / Kartu / QRIS).
+    ("Cash", "Cash", "cash"),
+    ("Wire Transfer", "Bank", "bank"),
+    ("Credit Card", "Bank", "bank"),
+    ("QRIS", "General", "bank"),
+    ("Piutang", "General", "receivable"),
+)
+
+
+def _default_mode_of_payment_account(company, source):
+    """Pick the default account for a Mode of Payment (COA sementara).
+
+    The existing COA is used as-is so a POS Profile passes ERPNext validation
+    ("Mode of Payment ... should have a default account for company"); the tenant
+    may change the mapping later. ERPNext only accepts ledger accounts of type
+    Bank, Cash or Receivable here, so QRIS uses the bank account for now (the
+    gateway/clearing account 1132.002 has no account_type and is rejected).
+    Order: seeded main bank (1120.001) -> lowest numbered Bank account; main cash
+    (1111.002) -> Cash account; Piutang uses Company.default_receivable_account.
+    """
+
+    def by_number(number):
+        return frappe.db.get_value(
+            "Account", {"company": company, "account_number": number, "is_group": 0}, "name"
+        )
+
+    def by_type(account_type):
+        return frappe.db.get_value(
+            "Account",
+            {"company": company, "is_group": 0, "account_type": account_type},
+            "name",
+            order_by="account_number asc",
+        )
+
+    if source == "bank":
+        return by_number("1120.001") or by_type("Bank")
+    if source == "cash":
+        return by_number("1111.002") or by_type("Cash")
+    if source == "receivable":
+        return frappe.db.get_value("Company", company, "default_receivable_account") or by_type(
+            "Receivable"
+        )
+    return None
+
+
+def sync_mode_of_payments():
+    """Seed the POS payment methods on ERPNext's standard Mode of Payment masters (idempotent).
+
+    Standard masters already ship with a default account per Company on most sites;
+    a row is appended only when that (method, company) pair has none. Existing
+    records never get their type or account overwritten — only ``enabled`` is
+    turned on.
+    """
+    for mop_name, mop_type, source in MODE_OF_PAYMENT_SEED:
+        if not frappe.db.exists("Mode of Payment", mop_name):
+            frappe.get_doc(
+                {
+                    "doctype": "Mode of Payment",
+                    "mode_of_payment": mop_name,
+                    "type": mop_type,
+                    "enabled": 1,
+                }
+            ).insert(ignore_permissions=True)
+        elif not frappe.db.get_value("Mode of Payment", mop_name, "enabled"):
+            frappe.db.set_value("Mode of Payment", mop_name, "enabled", 1, update_modified=False)
+
+        for company in frappe.get_all("Company", pluck="name"):
+            if frappe.db.exists("Mode of Payment Account", {"parent": mop_name, "company": company}):
+                continue
+            account = _default_mode_of_payment_account(company, source)
+            if not account:
+                continue
+            doc = frappe.get_doc("Mode of Payment", mop_name)
+            doc.append("accounts", {"company": company, "default_account": account})
+            doc.save(ignore_permissions=True)
 
 
 ITEM_GROUP_ROOT = "All Item Groups"

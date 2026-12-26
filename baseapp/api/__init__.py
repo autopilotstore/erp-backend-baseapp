@@ -19,6 +19,11 @@ from baseapp.api.supplier_transfer import (
     import_suppliers,
 )
 from baseapp.api.employee import search_employees
+from baseapp.api.employee_transfer import (
+    download_employee_import_template,
+    export_employees,
+    import_employees,
+)
 from baseapp.api.item_favorite import set_item_favorite
 from baseapp.api.item_name import check_item_name
 from baseapp.api.lead import convert_lead
@@ -48,6 +53,9 @@ __all__ = [
     "download_lead_import_template",
     "export_leads",
     "import_leads",
+    "download_employee_import_template",
+    "export_employees",
+    "import_employees",
     "search_employees",
     "search_utm_sources",
     "set_item_favorite",

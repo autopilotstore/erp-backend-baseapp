@@ -68,6 +68,9 @@ def enforce_baseapp_settings():
     # Customer: optional identity fields (NIK, date of birth)
     ensure_customer_identity_custom_fields()
 
+    # Employee: optional identity fields (NIK, NPWP) — no native columns in v16
+    ensure_employee_identity_custom_fields()
+
     # Lead & Customer: Penanggung Jawab = Employee (optional, independent of lead_owner)
     ensure_responsible_employee_custom_fields()
 
@@ -1733,6 +1736,36 @@ def ensure_customer_identity_custom_fields():
         }
     )
 
+
+def ensure_employee_identity_custom_fields():
+    """Add optional identity fields to Employee (idempotent).
+
+    `nik` (NIK / ID number) and `tax_id` (NPWP / Tax ID) have no native columns on
+    Employee in v16 — they only exist once the HRD add-on is installed. Field names
+    carry no `custom_` prefix so the form reads them like native fields.
+    """
+    if not frappe.db.exists("DocType", "Employee"):
+        return
+    create_custom_fields(
+        {
+            "Employee": [
+                {
+                    "fieldname": "nik",
+                    "label": "NIK",
+                    "fieldtype": "Data",
+                    "insert_after": "personal_email",
+                    "description": "Nomor Induk Kependudukan (opsional).",
+                },
+                {
+                    "fieldname": "tax_id",
+                    "label": "NPWP",
+                    "fieldtype": "Data",
+                    "insert_after": "nik",
+                    "description": "Nomor Pokok Wajib Pajak (opsional).",
+                },
+            ]
+        }
+    )
 
 def ensure_responsible_employee_custom_fields():
     """Add the Penanggung Jawab field (Link -> Employee) to Lead and Customer.
